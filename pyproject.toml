@@ -7,7 +7,7 @@ name = "fortivpn-autoconnect"
 dynamic = ["version"]
 description = "Hands-free FortiGate SSL-VPN on macOS, Windows and Linux with automatic SMS one-time passwords."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "fortivpn-autoconnect contributors" }]
 keywords = ["fortinet", "fortigate", "vpn", "openfortivpn", "openconnect", "otp", "2fa", "macos", "windows", "linux", "ntfy"]
@@ -33,7 +33,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=7", "ruff>=0.4"]
+dev = ["pytest>=7", "ruff==0.16.9"]
 
 [project.scripts]
 fortivpn-autoconnect = "fortivpn_autoconnect.cli:main"
@@ -50,7 +50,7 @@ pythonpath = ["src"]
 
 [tool.ruff]
 line-length = 120
-target-version = "py39"
+target-version = "py310"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "BLE"]
@@ -58,7 +58,6 @@ ignore = [
     "S603",  # subprocess with a list of arguments is the intended, shell-free usage
     "S607",  # system tools (security, launchctl, osascript) are resolved from the fixed PATH
     "S108",  # /dev/null is passed to openfortivpn on purpose
-    "UP007", # keep `X | None` annotations compatible with the py39 target via __future__
 ]
 
 [tool.ruff.lint.per-file-ignores]

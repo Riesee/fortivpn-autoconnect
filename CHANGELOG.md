@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+- Python 3.10 or later is now required (3.9 reached end of life and is no longer available on CI runners).
+- CI: actions/checkout and actions/setup-python v7, job timeouts, a single macOS job (runner capacity).
+
 ## [1.2.0] - 2026-12-24
 
 ### Added

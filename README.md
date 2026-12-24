@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/Riesee/fortivpn-autoconnect/actions/workflows/ci.yml/badge.svg)](https://github.com/Riesee/fortivpn-autoconnect/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Python](https://img.shields.io/badge/python-3.9%2B-blue)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey)
 
 </div>
@@ -84,7 +84,7 @@ your **VPN username and password**, and the **text your OTP SMS starts with** (e
    ```bash
    brew install openfortivpn
    ```
-3. **Check Python** — `python3 --version` must print 3.9 or later. If not, install it from
+3. **Check Python** — `python3 --version` must print 3.10 or later. If not, install it from
    [python.org](https://www.python.org/downloads/macos/).
 4. **Download and install this tool:**
    ```bash

@@ -19,7 +19,6 @@ from __future__ import annotations
 import json
 import logging
 import secrets
-import socket
 import ssl
 import time
 import urllib.error
@@ -155,7 +154,7 @@ class RelaySource:
             while time.monotonic() < deadline:
                 try:
                     line = response.readline()
-                except (socket.timeout, TimeoutError):
+                except TimeoutError:
                     return None
                 if not line:
                     return None
