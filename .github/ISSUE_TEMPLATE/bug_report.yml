@@ -1,0 +1,35 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security issue?** Do not file it here - see SECURITY.md.
+        Please remove hostnames, usernames, IP addresses and codes from anything you paste.
+  - type: input
+    id: version
+    attributes:
+      label: fortivpn-autoconnect version
+      placeholder: output of `fortivpn-autoconnect --version`
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: e.g. 15.2
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log lines (redacted)
+      description: From `fortivpn-autoconnect status` or ~/Library/Logs/fortivpn-autoconnect.log
+      render: text
