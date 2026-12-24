@@ -5,7 +5,8 @@ request is checked against a conservative allow-list pattern, so a malformed
 or malicious config file cannot inject extra arguments or sudoers syntax.
 
 The VPN password is deliberately *not* part of this file: it lives in the
-macOS Keychain or the Windows Credential Manager (see ``credentials.py``).
+macOS Keychain, the Windows Credential Manager or the Linux Secret Service
+(GNOME Keyring / KWallet), see ``credentials.py``.
 """
 
 from __future__ import annotations
@@ -186,11 +187,11 @@ def validate(values: dict[str, str], source: Path) -> Config:
     min_digits = _int(values, "OTP_MIN_DIGITS", 4, 4, 10)
     max_digits = _int(values, "OTP_MAX_DIGITS", 8, min_digits, 10)
 
-    otp_source = values.get("OTP_SOURCE", "") or ("relay" if paths.IS_WINDOWS else "messages")
+    otp_source = values.get("OTP_SOURCE", "") or ("messages" if paths.IS_MACOS else "relay")
     if otp_source not in OTP_SOURCES:
         raise ConfigError(f"OTP_SOURCE must be one of: {', '.join(OTP_SOURCES)}")
-    if otp_source == "messages" and paths.IS_WINDOWS:
-        raise ConfigError("OTP_SOURCE=messages is macOS-only; use OTP_SOURCE=relay on Windows")
+    if otp_source == "messages" and not paths.IS_MACOS:
+        raise ConfigError("OTP_SOURCE=messages is macOS-only; use OTP_SOURCE=relay on Windows and Linux")
 
     relay_url = values.get("RELAY_URL", "") or DEFAULT_RELAY_URL
     if not _RELAY_URL_RE.match(relay_url):

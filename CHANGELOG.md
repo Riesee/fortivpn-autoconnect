@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-24
+
+### Added
+- **Linux support** (Ubuntu / Debian desktops): openfortivpn through the same pinned sudo rule, password in the
+  Secret Service keyring (GNOME Keyring / KWallet), systemd user service, desktop notifications, relay for SMS codes.
+- Step-by-step setup guides in the README for macOS, Windows and Linux, plus detailed iPhone and Android setup.
+- Linux tests (systemd unit quoting, notifications, tunnel address); tests now pin platform behaviour explicitly.
+
 ## [1.1.0] - 2026-12-24
 
 ### Added

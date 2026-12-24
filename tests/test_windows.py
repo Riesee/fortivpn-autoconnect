@@ -7,7 +7,7 @@ import pytest
 
 from fortivpn_autoconnect import config, paths, system, tray, winservice
 
-from .conftest import VALID_ENV
+from .conftest import VALID_ENV, set_platform
 
 NS = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
 
@@ -28,7 +28,7 @@ def test_task_xml_is_well_formed_and_escaped():
 
 def test_windows_notification_never_puts_text_in_the_script(monkeypatch):
     calls = []
-    monkeypatch.setattr(paths, "IS_WINDOWS", True)
+    set_platform(monkeypatch, "win32")
     monkeypatch.setattr(system, "run", lambda args, timeout=30, **kw: calls.append((args, kw)))
     evil = "'); Remove-Item C:\\ -Recurse; ('"
     system.notify(evil)
@@ -38,7 +38,7 @@ def test_windows_notification_never_puts_text_in_the_script(monkeypatch):
 
 
 def test_messages_source_is_rejected_on_windows(monkeypatch, tmp_path):
-    monkeypatch.setattr(paths, "IS_WINDOWS", True)
+    set_platform(monkeypatch, "win32")
     with pytest.raises(config.ConfigError, match="macOS-only"):
         config.validate(dict(VALID_ENV, OTP_SOURCE="messages"), tmp_path / ".env")
     with pytest.raises(config.ConfigError, match="RELAY_TOPIC is required"):

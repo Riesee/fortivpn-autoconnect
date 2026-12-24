@@ -1,4 +1,4 @@
-"""Least-privilege sudo rule for openfortivpn.
+"""Least-privilege sudo rule for openfortivpn (macOS and Linux).
 
 openfortivpn must run as root to create the PPP interface and routes. Instead
 of allowing ``openfortivpn`` with *any* arguments (which would let any process
@@ -8,7 +8,7 @@ the rule pins the exact command line this tool uses:
     <user> ALL=(root) NOPASSWD: /path/openfortivpn -c /dev/null host\\:port -u user [--trusted-cert sha256]
 
 ``-c /dev/null`` stops openfortivpn from loading its default configuration
-file, which in a Homebrew installation is writable without root.
+file (in a Homebrew installation it is writable without root).
 """
 
 from __future__ import annotations
@@ -66,7 +66,7 @@ def install_rule(cfg: Config, binary: str) -> None:
     script = (
         'set -e; umask 077; tmp=$(mktemp "$3/.fva.XXXXXX"); trap \'rm -f "$tmp"\' EXIT; '
         'cat "$1" > "$tmp"; chmod 0440 "$tmp"; "$4" -cf "$tmp" >/dev/null; '
-        '"$5" -m 0440 -o root -g wheel "$tmp" "$2"'
+        '"$5" -m 0440 -o root -g "$6" "$tmp" "$2"'
     )
     with tempfile.TemporaryDirectory(prefix="fva-") as tmpdir:  # private 0700 dir
         staged = Path(tmpdir) / "sudoers"
@@ -84,6 +84,7 @@ def install_rule(cfg: Config, binary: str) -> None:
                 str(paths.SUDOERS_FILE.parent),
                 system.VISUDO,
                 system.INSTALL,
+                system.ROOT_GROUP,
             ],
             check=False,
         )

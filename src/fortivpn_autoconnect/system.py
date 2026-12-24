@@ -29,6 +29,10 @@ OPEN = "/usr/bin/open"
 DEFAULTS = "/usr/bin/defaults"
 VISUDO = "/usr/sbin/visudo"
 INSTALL = "/usr/bin/install"
+ROOT_GROUP = "wheel" if paths.IS_MACOS else "root"
+NOTIFY_SEND = "/usr/bin/notify-send"
+SYSTEMCTL = "/usr/bin/systemctl" if os.path.exists("/usr/bin/systemctl") else "/bin/systemctl"
+IP_CANDIDATES = ("/usr/sbin/ip", "/sbin/ip", "/usr/bin/ip", "/bin/ip")
 
 BREW_PREFIXES = ("/opt/homebrew/bin", "/usr/local/bin")
 _SYSTEM_ROOT = os.environ.get("SYSTEMROOT", r"C:\Windows")
@@ -80,6 +84,11 @@ def notify(message: str, title: str = "FortiVPN Autoconnect") -> None:
     variables (Windows), never spliced into script source, so quotes or
     backslashes in an error message cannot change what runs.
     """
+    if paths.IS_LINUX:
+        if os.path.exists(NOTIFY_SEND):
+            with contextlib.suppress(OSError, subprocess.SubprocessError):
+                run([NOTIFY_SEND, "--app-name", paths.APP_NAME, "--", title, message[:200]], timeout=10)
+        return
     if paths.IS_WINDOWS:
         encoded = base64.b64encode(_TOAST_SCRIPT.encode("utf-16-le")).decode("ascii")
         env = dict(os.environ, FVA_TITLE=title, FVA_MESSAGE=message[:200])
@@ -117,7 +126,8 @@ def which(name: str, extra: tuple[str, ...] = ()) -> str | None:
 def find_openfortivpn(configured: str = "") -> str:
     path = configured or which("openfortivpn")
     if not path or not os.access(path, os.X_OK):
-        raise ToolError("openfortivpn not found. Install it with: brew install openfortivpn")
+        hint = "brew install openfortivpn" if paths.IS_MACOS else "sudo apt install openfortivpn"
+        raise ToolError(f"openfortivpn not found. Install it with: {hint}")
     return path
 
 
@@ -146,6 +156,16 @@ def is_admin() -> bool:
 def tunnel_ip(interface: str = "ppp0") -> str:
     if paths.IS_WINDOWS:
         return ""  # the Windows backend reports the address openconnect prints
+    if paths.IS_LINUX:
+        ip_tool = next((c for c in IP_CANDIDATES if os.path.exists(c)), None)
+        if not ip_tool:
+            return ""
+        try:
+            out = run([ip_tool, "-4", "-o", "addr", "show", "dev", interface], timeout=5).stdout
+        except (OSError, subprocess.SubprocessError):
+            return ""
+        match = re.search(r"inet (\d+\.\d+\.\d+\.\d+)", out)
+        return match.group(1) if match else ""
     try:
         out = run([IFCONFIG, interface], timeout=5).stdout
     except (OSError, subprocess.SubprocessError):

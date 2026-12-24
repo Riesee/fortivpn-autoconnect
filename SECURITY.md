@@ -13,7 +13,7 @@ Only the latest release receives security fixes.
 
 ## Threat model
 
-`fortivpn-autoconnect` runs on a single-user Mac or Windows PC and automates a login that normally needs a password and an
+`fortivpn-autoconnect` runs on a single-user Mac, Windows PC or Linux desktop and automates a login that normally needs a password and an
 SMS code. It aims to make sure that:
 
 1. **Credentials do not leak** — to other local users, to files, to process listings, to logs or to
@@ -27,14 +27,14 @@ SMS code. It aims to make sure that:
 
 | Asset / risk | Mitigation |
 |---|---|
-| VPN password | Stored only in the macOS Keychain / Windows Credential Manager. Typed into the VPN client's prompt (pty on macOS, pipe on Windows); never in argv, environment, files or logs. |
+| VPN password | Stored only in the macOS Keychain / Windows Credential Manager / Linux Secret Service keyring. Typed into the VPN client's prompt (pty on macOS/Linux, pipe on Windows); never in argv, environment, files or logs. |
 | One-time code (Messages) | Read from the Messages database read-only; only messages newer than the login attempt and containing `OTP_MARKER` are considered; digits are masked in every log line. |
 | One-time code (relay) | HTTPS only with certificate verification; redirects refused; 256-bit random topic; optional Bearer token; messages published before the login attempt are ignored, so a captured old code is never replayed by the tool. |
-| Root / administrator rights | macOS: see the next row. Windows: one Task Scheduler task registered from an elevated terminal; the unelevated tray icon can only *request* reconnect/pause/resume through a file with a fixed set of actions. |
-| Root via sudo | `NOPASSWD` rule pinned to one exact command line, including `-c /dev/null` to ignore openfortivpn's (Homebrew-writable) default config file. No wildcards. Installed via a root-owned temporary copy, validated with `visudo`, mode `0440`. |
+| Root / administrator rights | macOS/Linux: see the next row. Windows: one Task Scheduler task registered from an elevated terminal; the unelevated tray icon can only *request* reconnect/pause/resume through a file with a fixed set of actions. |
+| Root via sudo (macOS/Linux) | `NOPASSWD` rule pinned to one exact command line, including `-c /dev/null` to ignore openfortivpn's (Homebrew-writable) default config file. No wildcards. Installed via a root-owned temporary copy, validated with `visudo`, mode `0440`. |
 | Argument / sudoers injection | Allow-list validation of host, port, username, certificate digest, project name, Keychain service and binary path. `.env` parsing has no interpolation. |
 | Command shadowing | System tools are invoked by absolute path; no `shell=True` anywhere. |
-| Script injection | Notification text is passed as `osascript` arguments (macOS) or environment variables read by a fixed PowerShell script (Windows), never spliced into script source. |
+| Script injection | Notification text is passed as `osascript` arguments (macOS), `notify-send` arguments after `--` (Linux) or environment variables read by a fixed PowerShell script (Windows), never spliced into script source. The systemd unit quotes and escapes every argument and rejects line breaks. |
 | Menu bar injection | Text shown in SwiftBar is stripped of `|` and newlines so it cannot add SwiftBar parameters. |
 | Local disclosure | Config/state/log files are `600` in `700` directories; the tool warns if `.env` is group/world readable. |
 | Man-in-the-middle | The VPN client verifies the gateway certificate; a self-signed certificate must be pinned explicitly (`VPN_TRUSTED_CERT` / `VPN_SERVERCERT`) after out-of-band verification. On Windows the tool answers "no" to openconnect's "accept this certificate?" prompt. |
@@ -43,7 +43,7 @@ SMS code. It aims to make sure that:
 
 No tool can make these go away; they are documented so you can decide.
 
-1. **User-writable Homebrew prefix.** Homebrew installs openfortivpn and its libraries (e.g. OpenSSL) in a
+1. **User-writable Homebrew prefix (macOS).** Homebrew installs openfortivpn and its libraries (e.g. OpenSSL) in a
    prefix owned by your user (`/opt/homebrew` or `/usr/local`). Malware *already running as your user* could
    replace those files and then use the sudo rule to run code as root. `setup` and the CLI print a warning
    listing such paths. If this matters in your environment:
@@ -52,6 +52,7 @@ No tool can make these go away; they are documented so you can decide.
      `setup`; or
    - do not use the background service; run `connect` manually and remove the sudo rule
      (`uninstall --purge`), so sudo asks for your password each time.
+   On Linux, the distribution package (`/usr/bin/openfortivpn`) is root-owned, so this risk does not apply.
 2. **The relay server sees forwarded codes.** With `OTP_SOURCE=relay`, the SMS text passes through the ntfy
    server (ntfy.sh caches messages for a few hours). Anyone who learns your topic can read codes while they are
    valid - but a code alone is useless without your VPN password, which never leaves your computer. To remove

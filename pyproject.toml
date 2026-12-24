@@ -5,12 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "fortivpn-autoconnect"
 dynamic = ["version"]
-description = "Hands-free FortiGate SSL-VPN on macOS and Windows with automatic SMS one-time passwords."
+description = "Hands-free FortiGate SSL-VPN on macOS, Windows and Linux with automatic SMS one-time passwords."
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }
 authors = [{ name = "fortivpn-autoconnect contributors" }]
-keywords = ["fortinet", "fortigate", "vpn", "openfortivpn", "openconnect", "otp", "2fa", "macos", "windows", "ntfy"]
+keywords = ["fortinet", "fortigate", "vpn", "openfortivpn", "openconnect", "otp", "2fa", "macos", "windows", "linux", "ntfy"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
@@ -21,12 +21,13 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Operating System :: MacOS",
     "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
     "Topic :: System :: Networking",
 ]
 dependencies = [
     "pexpect>=4.8",
-    "keyring>=24; sys_platform == 'win32'",
+    "keyring>=24; sys_platform != 'darwin'",
     "pystray>=0.19; sys_platform == 'win32'",
     "Pillow>=10; sys_platform == 'win32'",
 ]

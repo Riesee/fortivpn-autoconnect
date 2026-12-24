@@ -1,9 +1,8 @@
-import sys
 from pathlib import Path
 
-import pytest
-
 from fortivpn_autoconnect import cli, config
+
+from .conftest import set_platform
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -26,6 +25,6 @@ def test_parser_has_all_commands():
     assert parser.parse_args(["menubar", "install"]).action == "install"
 
 
-@pytest.mark.skipif(sys.platform in ("darwin", "win32"), reason="unsupported-platform guard")
-def test_refuses_to_run_outside_macos():
+def test_refuses_to_run_on_unsupported_platforms(monkeypatch):
+    set_platform(monkeypatch, "sunos5")
     assert cli.main(["status"]) == 2

@@ -109,6 +109,10 @@ def _service():
         from . import winservice
 
         return winservice
+    if paths.IS_LINUX:
+        from . import linuxservice
+
+        return linuxservice
     from . import service
 
     return service
@@ -116,7 +120,13 @@ def _service():
 
 def _service_running() -> bool:
     svc = _service()
-    return svc.is_running() if paths.IS_WINDOWS else svc.is_loaded()
+    return svc.is_loaded() if paths.IS_MACOS else svc.is_running()
+
+
+def _store_name() -> str:
+    if paths.IS_WINDOWS:
+        return "Credential Manager"
+    return "Keychain" if paths.IS_MACOS else "Keyring"
 
 
 # --------------------------------------------------------------------------
@@ -127,7 +137,7 @@ def cmd_setup(args, cfg: config.Config) -> int:
     print(f"Configuration: {cfg.source}")
     print(f"VPN client:    {binary}")
 
-    store = "Credential Manager" if paths.IS_WINDOWS else "Keychain"
+    store = _store_name()
     if args.reset_password or not credentials.has_password(cfg):
         credentials.store_password_interactively(cfg)
     else:
@@ -233,6 +243,11 @@ def cmd_install(args, cfg: config.Config) -> int:
 
         winservice.install(cfg)
         print("Background task installed and started (it starts automatically at every logon).")
+    elif paths.IS_LINUX:
+        from . import linuxservice
+
+        linuxservice.install(cfg)
+        print("systemd user service installed and started (it starts automatically when you log in).")
     else:
         from . import service
 
@@ -244,7 +259,7 @@ def cmd_install(args, cfg: config.Config) -> int:
     else:
         print("  It keeps the VPN connected at all times.")
     print(f"  Log: {paths.LOG_FILE}")
-    if not paths.IS_WINDOWS and cfg.otp_source == "messages":
+    if paths.IS_MACOS and cfg.otp_source == "messages":
         time.sleep(4)  # give the agent a moment to probe the Messages database
         if paths.MESSAGES_OK_MARKER.exists():
             print("  Messages access: OK")
@@ -261,7 +276,7 @@ def cmd_uninstall(args, cfg: config.Config | None) -> int:
         from . import winservice
 
         winservice.uninstall_tray()
-    else:
+    elif paths.IS_MACOS:
         menubar.uninstall()
     print("Background service and status icon removed.")
     if args.purge:
@@ -320,6 +335,12 @@ def cmd_status(args, cfg: config.Config | None) -> int:
 
 
 def cmd_menubar(args, cfg) -> int:
+    if paths.IS_LINUX:
+        print(
+            "A status icon is not available on Linux; desktop notifications (notify-send) report connection "
+            "changes, and `fortivpn-autoconnect status` shows the details."
+        )
+        return 0
     if paths.IS_WINDOWS:
         from . import winservice
 
@@ -415,7 +436,7 @@ def cmd_relay(args, cfg: config.Config | None) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="fortivpn-autoconnect",
-        description="Hands-free FortiGate SSL-VPN with automatic SMS one-time passwords (macOS and Windows).",
+        description="Hands-free FortiGate SSL-VPN with automatic SMS one-time passwords (macOS, Windows, Linux).",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("--config", metavar="PATH", help="path to the .env file")
@@ -467,8 +488,9 @@ def _configure_logging(verbose: bool, service_mode: bool) -> None:
     level = logging.DEBUG if verbose else logging.INFO
     fmt = "%(asctime)s %(levelname)s %(message)s"
     datefmt = "%Y-%m-%d %H:%M:%S" if service_mode else "%H:%M:%S"
-    if service_mode and paths.IS_WINDOWS:
-        # pythonw has no console; launchd on macOS redirects stdout to the log file instead.
+    if service_mode and not paths.IS_MACOS:
+        # pythonw (Windows) has no console and systemd would only keep it in the journal;
+        # launchd on macOS redirects stdout to the log file instead.
         paths.LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
         handler = logging.handlers.RotatingFileHandler(
             paths.LOG_FILE, maxBytes=1_000_000, backupCount=3, encoding="utf-8"
@@ -483,8 +505,8 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     service_mode = getattr(args, "service", False)
     _configure_logging(args.verbose, service_mode)
-    if not (paths.IS_MACOS or paths.IS_WINDOWS):
-        print("fortivpn-autoconnect supports macOS and Windows only.", file=sys.stderr)
+    if not (paths.IS_MACOS or paths.IS_WINDOWS or paths.IS_LINUX):
+        print("fortivpn-autoconnect supports macOS, Windows and Linux only.", file=sys.stderr)
         return 2
     try:
         try:

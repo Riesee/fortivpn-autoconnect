@@ -26,7 +26,20 @@ def isolated_paths(tmp_path, monkeypatch):
     }.items():
         monkeypatch.setattr(paths, name, home / rel)
     monkeypatch.setattr(menubar, "_PLUGIN_POINTER", home / ".local/state/fva/menubar_plugin_path")
+    monkeypatch.setattr(paths, "SYSTEMD_UNIT", home / ".config/systemd/user/fva.service")
     return home
+
+
+@pytest.fixture(autouse=True)
+def as_macos(monkeypatch):
+    """Platform-dependent defaults behave like macOS unless a test switches the platform explicitly."""
+    set_platform(monkeypatch, "darwin")
+
+
+def set_platform(monkeypatch, name: str) -> None:
+    monkeypatch.setattr(paths, "IS_MACOS", name == "darwin")
+    monkeypatch.setattr(paths, "IS_WINDOWS", name == "win32")
+    monkeypatch.setattr(paths, "IS_LINUX", name == "linux")
 
 
 VALID_ENV = {
