@@ -26,6 +26,6 @@ def test_parser_has_all_commands():
     assert parser.parse_args(["menubar", "install"]).action == "install"
 
 
-@pytest.mark.skipif(sys.platform == "darwin", reason="non-macOS guard")
+@pytest.mark.skipif(sys.platform in ("darwin", "win32"), reason="unsupported-platform guard")
 def test_refuses_to_run_outside_macos():
     assert cli.main(["status"]) == 2

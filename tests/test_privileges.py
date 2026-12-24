@@ -2,7 +2,7 @@ import os
 
 from fortivpn_autoconnect import config, privileges
 
-from .conftest import VALID_ENV
+from .conftest import VALID_ENV, posix_only
 
 BIN = "/opt/homebrew/bin/openfortivpn"
 CERT = "ab" * 32
@@ -39,6 +39,7 @@ def test_rule_check_uses_exact_command(cfg, monkeypatch):
     assert seen["args"] == ["/usr/bin/sudo", "-n", "-l", *privileges.openfortivpn_command(cfg, BIN)]
 
 
+@posix_only
 def test_audit_flags_user_owned_binary(tmp_path):
     binary = tmp_path / "openfortivpn"
     binary.write_text("#!/bin/sh\n")

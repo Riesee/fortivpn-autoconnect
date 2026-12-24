@@ -2,12 +2,12 @@
 
 # fortivpn-autoconnect
 
-**Hands-free FortiGate SSL-VPN on macOS — including the SMS one-time password.**
+**Hands-free FortiGate SSL-VPN on macOS and Windows — including the SMS one-time password.**
 
 [![CI](https://github.com/Riesee/fortivpn-autoconnect/actions/workflows/ci.yml/badge.svg)](https://github.com/Riesee/fortivpn-autoconnect/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Python](https://img.shields.io/badge/python-3.9%2B-blue)
-![Platform](https://img.shields.io/badge/platform-macOS-lightgrey)
+![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey)
 
 </div>
 
@@ -15,198 +15,229 @@ If your company VPN is a FortiGate SSL-VPN with SMS two-factor authentication, c
 open FortiClient, type your password, wait for the SMS, unlock your phone, type the code — again after every
 sleep, network change or dropped connection.
 
-`fortivpn-autoconnect` does all of that for you. It drives
-[openfortivpn](https://github.com/adrienverge/openfortivpn) (an open-source FortiGate client), takes the
-password from the macOS Keychain, reads the SMS code from the Messages app as soon as it arrives on your Mac,
-and keeps the tunnel up in the background.
+`fortivpn-autoconnect` does all of that for you. It drives an open-source FortiGate client, takes the password
+from the operating system's credential store, receives the SMS code automatically and keeps the tunnel up in
+the background.
 
 ## Features
 
-- **Zero-touch login** — password from the Keychain, SMS code read from Messages (via iPhone *Text Message
-  Forwarding*), typed into openfortivpn's prompts. Nothing to click, nothing to copy.
-- **Stays connected** — reconnects automatically after drops, sleep or network changes, with exponential
-  back-off so a failing server is not flooded with SMS requests.
-- **Background service** — runs as a per-user `launchd` agent and starts at login.
+- **Zero-touch login** — password from the macOS Keychain / Windows Credential Manager, SMS code received
+  automatically, typed into the VPN client's prompts. Nothing to click, nothing to copy.
+- **Works with any phone** — on a Mac with an iPhone, codes are read straight from the Messages app. With an
+  Android phone, or on Windows, the phone forwards the SMS through a private relay (iOS Shortcuts or an
+  Android forwarder app → [ntfy](https://ntfy.sh)).
+- **Stays connected** — reconnects after drops, sleep or network changes, with exponential back-off so a
+  failing server is not flooded with SMS requests.
+- **Background service** — `launchd` agent on macOS, Task Scheduler task on Windows; starts at login.
 - **Follow a Docker Compose project** *(optional)* — connect only while a given Compose project has running
-  containers, disconnect when it stops. Ideal when only your local dev stack needs the corporate network.
-- **Menu bar status** *(optional)* — a shield icon shows *connected / connecting / waiting for SMS / error*,
-  with *Reconnect*, *Stop/Start* and *Open log* actions (via [SwiftBar](https://github.com/swiftbar/SwiftBar)).
-- **Security-first** — no secrets in files or on command lines, a sudo rule pinned to one exact command line,
-  strict validation of every configuration value. See [Security](#security).
+  containers, disconnect when it stops.
+- **Status icon** *(optional)* — macOS menu bar ([SwiftBar](https://github.com/swiftbar/SwiftBar)) or Windows
+  system tray: connected / connecting / waiting for SMS / error, with *Reconnect*, *Pause* and *Open log*.
+- **Security-first** — no secrets in files or on command lines, least-privilege elevation, strict validation of
+  every configuration value. See [Security](#security).
 
 ## How it works
 
 ```
-┌──────────────┐  password   ┌──────────────────┐  sudo (one pinned command)  ┌──────────────┐
-│ macOS        │────────────►│                  │────────────────────────────►│ openfortivpn │──► FortiGate
-│ Keychain     │             │ fortivpn-        │◄──── prompts via a pty ─────│  (as root)   │
-└──────────────┘             │ autoconnect      │                             └──────────────┘
-┌──────────────┐  SMS code   │ (launchd agent)  │── state.json ──► menu bar (SwiftBar)
-│ Messages     │────────────►│                  │
-│ (chat.db, ro)│             └──────────────────┘◄── docker ps (optional Compose project)
-└──────────────┘
+ phone ─── SMS ───► Messages app ─────────────┐   (macOS + iPhone)
+   │                                          ▼
+   └── HTTPS POST ──► ntfy relay ──► fortivpn-autoconnect ── prompts ──► openfortivpn / openconnect ──► FortiGate
+   (iOS Shortcuts /                  (background service)
+    Android forwarder)                        ▲
+                                password from Keychain / Credential Manager
 ```
 
-1. The VPN password is read from your login Keychain.
-2. openfortivpn is started through `sudo` using a rule that allows **only** this tool's exact command line.
-3. When the gateway asks for the one-time password, the tool watches the Messages database (read-only) for a
-   **new** message containing your configured marker (e.g. `ACME OTP`) and extracts the code.
-4. The code is typed into openfortivpn's prompt; once the tunnel is up the tool supervises it and reconnects
-   on failure.
+| | macOS | Windows |
+|---|---|---|
+| VPN client | [openfortivpn](https://github.com/adrienverge/openfortivpn) | [OpenConnect](https://www.infradead.org/openconnect/) (`--protocol=fortinet`) |
+| Privileges | `sudo` rule pinned to one exact command line | Task Scheduler task with *highest privileges* |
+| Password | Keychain | Credential Manager |
+| SMS code | Messages app (iPhone) **or** relay (any phone) | relay (iPhone or Android) |
+| Background | `launchd` agent | Task Scheduler (at logon) |
+| Status icon | SwiftBar menu bar item | system tray icon |
+
+> Both clients speak FortiGate's PPP-based tunnel protocol. Gateways that *only* offer the newer non-PPP
+> ("v2") tunnel or SAML-only login are not supported.
 
 ## Requirements
 
-- macOS 12 or later
-- Python 3.9+ (`python3 --version`)
-- [Homebrew](https://brew.sh) and `openfortivpn` (`brew install openfortivpn`)
-- An iPhone receiving the OTP SMS, with **Text Message Forwarding** to this Mac enabled
-  (iPhone: *Settings › Apps › Messages › Text Message Forwarding*)
-- A FortiGate SSL-VPN that uses username + password + SMS (or no) one-time password.
-  SAML/SSO-only gateways are not supported by openfortivpn's password flow.
+- Python 3.9 or later
+- **macOS** 12+: [Homebrew](https://brew.sh) and `brew install openfortivpn`
+- **Windows** 10/11: an OpenConnect build for Windows (see [Windows setup](#windows))
+- A phone that receives the OTP SMS (iPhone or Android)
 
 ## Installation
 
 ```bash
 git clone https://github.com/Riesee/fortivpn-autoconnect.git
 cd fortivpn-autoconnect
-python3 -m pip install --user .
+python3 -m pip install --user .        # Windows: py -m pip install --user .
+cp .env.example .env                   # Windows: copy .env.example .env
 ```
 
-> If `fortivpn-autoconnect` is not found afterwards, add Python's user `bin` directory to your `PATH`, or run
-> the tool as `python3 -m fortivpn_autoconnect`.
+Edit `.env` (see [Configuration](#configuration)). If `fortivpn-autoconnect` is not on your `PATH` afterwards,
+run it as `python3 -m fortivpn_autoconnect` (Windows: `py -m fortivpn_autoconnect`).
 
 ## Configuration
 
-```bash
-cp .env.example .env
-chmod 600 .env
-open -e .env        # or any editor
-```
-
 | Variable | Required | Description |
 |---|:---:|---|
-| `VPN_HOST` | ✓ | Gateway hostname or IPv4 address, without scheme or port (`vpn.example.com`) |
+| `VPN_HOST` | ✓ | Gateway hostname or IPv4 address, without scheme or port |
 | `VPN_PORT` | | Gateway port (default `443`) |
 | `VPN_USERNAME` | ✓ | Your VPN username |
-| `VPN_TRUSTED_CERT` | | SHA-256 digest of the gateway certificate, only if it is not signed by a public CA. The tool prints the value on first connect — **verify it with your IT team before trusting it.** |
-| `OTP_MARKER` | ✓ | Text that appears in every OTP SMS before the code, e.g. `ACME OTP`. Only messages containing it are considered. |
+| `OTP_MARKER` | ✓ | Text that appears in every OTP SMS before the code, e.g. `ACME OTP`. Only messages containing it are used. |
+| `OTP_SOURCE` | | `messages` (macOS + iPhone, default on macOS) or `relay` (any phone, default on Windows) |
+| `RELAY_URL` | | ntfy server, `https://` only (default `https://ntfy.sh`) |
+| `RELAY_TOPIC` | relay | Secret topic name; generate it with `fortivpn-autoconnect relay setup` |
+| `RELAY_TOKEN` | | Access token for self-hosted or access-controlled ntfy servers |
+| `VPN_TRUSTED_CERT` | | macOS: SHA-256 digest of a self-signed gateway certificate (printed on first connect) |
+| `VPN_SERVERCERT` | | Windows: `pin-sha256:…` of a self-signed gateway certificate (printed on first connect) |
 | `OTP_MIN_DIGITS` / `OTP_MAX_DIGITS` | | Code length range (default `4`–`8`) |
 | `OTP_TIMEOUT` | | Seconds to wait for the SMS (default `90`) |
-| `DOCKER_COMPOSE_PROJECT` | | If set, the background service connects only while this Compose project has running containers |
-| `KEYCHAIN_SERVICE` | | Keychain item name (default `fortivpn-autoconnect`) |
-| `OPENFORTIVPN_PATH` | | Absolute path to openfortivpn if it is not in the standard Homebrew location |
+| `DOCKER_COMPOSE_PROJECT` | | Connect only while this Compose project has running containers |
+| `KEYCHAIN_SERVICE` | | Name of the stored credential (default `fortivpn-autoconnect`) |
+| `OPENFORTIVPN_PATH` / `OPENCONNECT_PATH` | | Absolute path to the VPN client if it is not found automatically |
 
-The **password is never stored in `.env`**. It goes into your login Keychain during setup.
+**The password is never stored in `.env`** — `setup` puts it in the Keychain / Credential Manager.
+Treat `.env` as private anyway: with the relay it contains your secret topic.
 
-The configuration file is looked up in this order: `--config PATH`, `$FORTIVPN_AUTOCONNECT_ENV`, `./.env`,
-`~/.config/fortivpn-autoconnect/.env`. `setup` copies your `.env` to the last location (mode `600`), which is
-what the background service uses — re-run `setup` after editing `.env`.
+Certificate pins: verify any value the tool prints **with your IT team** before trusting it.
+
+The configuration file is looked up in this order: `--config PATH`, `$FORTIVPN_AUTOCONNECT_ENV`, `./.env`, then
+the private copy that `setup` makes (`~/.config/fortivpn-autoconnect/.env` on macOS,
+`%LOCALAPPDATA%\fortivpn-autoconnect\.env` on Windows). The background service uses that copy — **re-run
+`setup` after editing `.env`.**
+
+## Getting the SMS code to your computer
+
+### Option A — macOS + iPhone: Messages app (no relay)
+
+1. iPhone: *Settings › Apps › Messages › Text Message Forwarding* → enable this Mac.
+2. Grant **Full Disk Access** (macOS protects the Messages database) to your terminal app (for `connect`) and to
+   the Python interpreter (for the background service; `install` opens the right settings pane and shows the
+   file). *System Settings › Privacy & Security › Full Disk Access › `+` › `⌘⇧G` › paste the path.*
+
+### Option B — any phone, macOS or Windows: relay
+
+The phone forwards the OTP SMS to a secret [ntfy](https://ntfy.sh) topic over HTTPS; the tool listens on it.
+
+```bash
+fortivpn-autoconnect relay setup
+```
+
+This generates a random 256-bit topic, prints the two lines to add to `.env` (`OTP_SOURCE=relay`,
+`RELAY_TOPIC=…`) and the exact phone instructions with your URL:
+
+- **iPhone (iOS 17+), Shortcuts app** — *Automation › + › Message › Message Contains:* your `OTP_MARKER`
+  › *Run Immediately* › add **Get Contents of URL**: your topic URL, *Method* `POST`, *Request Body* `File` =
+  *Shortcut Input*.
+- **Android** — install the open-source [SMS to URL Forwarder](https://f-droid.org/packages/tech.bogomolov.incomingsmsgateway/)
+  (F-Droid / Google Play) › add a rule: *Sender* = the OTP sender name (not `*`, which would forward every SMS),
+  *URL* = your topic URL.
+
+Verify the phone side:
+
+```bash
+fortivpn-autoconnect relay listen     # then send yourself a test SMS like "ACME OTP 123456"
+```
+
+For more control, [self-host ntfy](https://docs.ntfy.sh/install/) with access control and set `RELAY_URL` and
+`RELAY_TOKEN` (the phone then sends an `Authorization: Bearer <token>` header).
 
 ## Usage
 
-### 1. One-time setup
+### macOS
 
 ```bash
-fortivpn-autoconnect setup
+fortivpn-autoconnect setup            # Keychain password, pinned sudo rule (asks for your Mac password once)
+fortivpn-autoconnect connect          # foreground; Ctrl+C disconnects cleanly
+fortivpn-autoconnect install          # background service, starts at login
+fortivpn-autoconnect menubar install  # optional menu bar icon (installs SwiftBar with Homebrew if needed)
 ```
 
-This stores the password in the Keychain, installs the pinned sudo rule (asks for your macOS password once),
-and checks that the Messages database is readable.
+### Windows
 
-**Full Disk Access.** macOS protects the Messages database. Grant *Full Disk Access* to:
+1. **Install OpenConnect.** OpenConnect does not currently publish an official Windows release. The
+   [Chocolatey package](https://community.chocolatey.org/packages/openconnect) installs the build produced by the
+   project's own CI: `choco install openconnect` (in an elevated PowerShell). Any other build works too — point
+   `OPENCONNECT_PATH` at its `openconnect.exe` (it needs `wintun.dll` next to it).
+2. Set up the relay (Option B above) — Windows has no Messages app.
+3. Then:
 
-- your terminal app, to use `connect` in a terminal, and
-- the Python interpreter (`…/Python.framework/Versions/3.x/Resources/Python.app` for python.org builds), for
-  the background service. `install` opens the right settings pane and reveals the file in Finder.
-
-*System Settings › Privacy & Security › Full Disk Access › `+` › `⌘⇧G` › paste the path › Open.*
-
-### 2. Connect in a terminal
-
-```bash
-fortivpn-autoconnect connect          # Ctrl+C disconnects cleanly
-fortivpn-autoconnect connect --once   # do not reconnect when the tunnel drops
+```powershell
+fortivpn-autoconnect setup            # stores the password in Credential Manager
+# in an elevated terminal (Run as administrator) - openconnect needs it to create the network adapter:
+fortivpn-autoconnect connect          # try it in the foreground
+fortivpn-autoconnect install          # Task Scheduler task with highest privileges, starts at logon
+# in a normal terminal:
+fortivpn-autoconnect menubar install  # tray icon, starts at logon
 ```
 
-### 3. Run in the background
-
-```bash
-fortivpn-autoconnect install    # start now and at every login
-fortivpn-autoconnect status     # service, tunnel, permissions, recent log
-fortivpn-autoconnect restart    # force a reconnect
-```
-
-### 4. Menu bar item (optional)
-
-```bash
-fortivpn-autoconnect menubar install
-```
-
-Installs SwiftBar with Homebrew if needed and adds a shield icon. If you already use SwiftBar, the plugin is
-placed in your existing plugin folder. Enable *Launch at Login* in SwiftBar's preferences.
-
-| Icon | Meaning |
-|---|---|
-| `lock.shield.fill` | Connected (menu shows IP and uptime) |
-| `arrow.triangle.2.circlepath` | Connecting |
-| `message.badge` | Waiting for the SMS code |
-| `exclamationmark.shield` | Failed, will retry (menu shows the last error) |
-| `shield` | Idle — the followed Compose project is not running |
-| `shield.slash` | Service not running |
+After `install`, no UAC prompt appears again; the task starts at every logon.
 
 ### Commands
 
 | Command | Description |
 |---|---|
-| `setup [--reset-password]` | Store the password, install the sudo rule, copy the config, check permissions |
+| `setup [--reset-password]` | Store the password, prepare privileges (macOS), copy the config, check the SMS code source |
 | `connect [--once] [--follow-docker PROJECT]` | Connect in the foreground |
 | `install` | Install and start the background service |
-| `status` | Show service, tunnel and permission status and the recent log |
-| `restart` | Restart the service (reconnects with a new SMS) |
-| `menubar install\|uninstall` | Add or remove the menu bar item |
-| `uninstall [--purge]` | Remove the service and menu bar item; `--purge` also removes the sudo rule, Keychain item and stored config |
+| `status` | Service, tunnel, SMS source and recent log |
+| `restart` | Reconnect now |
+| `menubar install\|uninstall` | Status icon: macOS menu bar or Windows tray |
+| `relay setup [--new-topic]` | Generate a relay topic and print the phone setup |
+| `relay listen [--seconds N]` | Check that the phone forwards codes |
+| `uninstall [--purge]` | Remove the service and status icon; `--purge` also removes the stored password, privileges and config |
 
 Global options: `--config PATH`, `-v/--verbose`, `--version`.
+
+### Status icon
+
+| State | macOS symbol | Windows tray colour |
+|---|---|---|
+| Connected (menu shows IP and uptime) | `lock.shield.fill` | green |
+| Connecting / waiting for the SMS code | `arrow.triangle.2.circlepath` / `message.badge` | amber |
+| Failed, will retry (menu shows the last error) | `exclamationmark.shield` | red |
+| Idle (followed Compose project not running) / paused | `shield` / `pause.circle` | grey |
+| Service not running | `shield.slash` | dark grey |
 
 ## Troubleshooting
 
 | Symptom | What to check |
 |---|---|
-| *"No SMS code within 90 seconds"* | Does the SMS appear in **Messages on the Mac**? If not, enable Text Message Forwarding. If it does, check that `OTP_MARKER` matches the SMS text exactly (case-sensitive). The log contains a *Diagnostics* line with the message shape (digits masked). |
-| *"Messages database not readable"* | Grant Full Disk Access (see above), then `fortivpn-autoconnect restart`. |
-| *"sudo rule missing or outdated"* | Run `fortivpn-autoconnect setup`. The rule must match your `.env`, so re-run setup after changing host, port, username or certificate. |
-| *"gateway certificate is not trusted"* | Verify the printed digest with your IT team, set `VPN_TRUSTED_CERT`, re-run `setup`. |
-| *"Authentication failed"* | Wrong password (`setup --reset-password`) or a wrong/expired code. The service pauses 15 minutes after this to avoid locking your account. |
-| Internal hostnames do not resolve | openfortivpn applies the DNS servers pushed by the gateway; check `scutil --dns`. |
+| *"No SMS code within 90 seconds"* | **Messages:** does the SMS appear in Messages on the Mac? **Relay:** run `relay listen` and send a test SMS. In both cases `OTP_MARKER` must match the SMS text exactly (case-sensitive). The log contains a *Diagnostics* line with the message shape (digits masked). |
+| *"Messages database not readable"* | Grant Full Disk Access (Option A), then `fortivpn-autoconnect restart`. |
+| *"relay server refused access / unreachable"* | Check `RELAY_URL`, `RELAY_TOKEN` and that HTTPS to the server is allowed on your network. |
+| *"sudo rule missing or outdated"* (macOS) | Run `setup`. Re-run it after changing host, port, username or certificate. |
+| *"needs administrator rights"* (Windows) | Run `connect` / `install` from an elevated terminal. |
+| *"gateway certificate is not trusted"* | Verify the printed value with your IT team, set `VPN_TRUSTED_CERT` (macOS) or `VPN_SERVERCERT` (Windows), re-run `setup`. |
+| *"Authentication failed"* | Wrong password (`setup --reset-password`) or a rejected code. The service pauses 15 minutes after this to avoid locking your account. |
 
-Logs: `~/Library/Logs/fortivpn-autoconnect.log` (`fortivpn-autoconnect status` shows the tail).
+Logs: `~/Library/Logs/fortivpn-autoconnect.log` (macOS), `%LOCALAPPDATA%\fortivpn-autoconnect\logs\` (Windows).
+`fortivpn-autoconnect status` shows the tail.
 
 ## Security
 
-This tool handles credentials and runs a privileged process, so it is designed conservatively:
+- **No secrets on disk or in argv.** The password stays in the Keychain / Credential Manager and is typed into
+  the VPN client's own prompt — it never appears in process listings, the environment, files or logs.
+- **Least privilege.** macOS: a sudo rule that allows exactly one command line
+  (`openfortivpn -c /dev/null <host>:<port> -u <user> [--trusted-cert …]`), installed race-free and validated with
+  `visudo`. Windows: one Task Scheduler task; the unelevated tray icon talks to it only through a request file.
+- **Strict input validation.** Every value that reaches a command line, the sudoers rule or an HTTP request is
+  checked against an allow-list pattern; the `.env` parser does no interpolation or command substitution.
+- **No shell, absolute paths.** External commands run as argument lists via absolute paths.
+- **Relay hardening.** HTTPS only with certificate verification, redirects refused, 256-bit random topic,
+  optional access token, only messages newer than the login attempt are used.
+- **Minimal SMS handling.** Only messages containing your marker are considered; logged text has every digit
+  masked.
 
-- **No secrets on disk or in argv.** The password stays in the Keychain and is typed into openfortivpn's
-  prompt through a pseudo-terminal — it never appears in `ps`, the environment, config files or logs.
-- **Least-privilege sudo.** The sudoers rule allows exactly one command line
-  (`openfortivpn -c /dev/null <host>:<port> -u <user> [--trusted-cert …]`), so it cannot be abused to load
-  pppd plugins, alternative config files or log files as root. `-c /dev/null` ignores openfortivpn's default
-  config file. The rule is validated with `visudo` and installed root-owned with mode `0440` without
-  time-of-check/time-of-use races.
-- **Strict input validation.** Every value that reaches a command line or the sudoers rule is checked against
-  an allow-list pattern; the `.env` parser does no interpolation or command substitution.
-- **No shell, absolute paths.** All external commands are executed as argument lists via absolute paths
-  (`/usr/bin/sudo`, `/usr/bin/security`, …), so a writable directory in `PATH` cannot shadow them.
-- **Messages are read-only and minimal.** Only messages that arrive after a login attempt starts and contain
-  your marker are considered; logged message text has every digit masked.
-- **Private files.** Config, state and log files are created with mode `600` in `700` directories.
-
-Please read **[SECURITY.md](SECURITY.md)** for the threat model and the residual risks (notably the
-Homebrew installation prefix being user-writable), and for how to report a vulnerability.
+Read **[SECURITY.md](SECURITY.md)** for the threat model and the **residual risks** (e.g. the relay server can
+see forwarded codes, user-writable install locations) and for how to report a vulnerability.
 
 ## Uninstall
 
 ```bash
-fortivpn-autoconnect uninstall --purge
+fortivpn-autoconnect uninstall --purge      # Windows: from an elevated terminal
 python3 -m pip uninstall fortivpn-autoconnect
 ```
 
@@ -223,4 +254,5 @@ Issues and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
 This project is not affiliated with or endorsed by Fortinet. FortiGate and FortiClient are trademarks of
 Fortinet, Inc. Use it only with VPNs you are authorized to access and in line with your organization's
 security policy — automating a second factor changes who can complete a login (anyone with access to your
-unlocked Mac), which some policies do not allow.
+unlocked computer, and with the relay, anyone holding your relay topic *and* your password), which some
+policies do not allow.

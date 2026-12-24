@@ -10,6 +10,10 @@ import pytest
 
 from fortivpn_autoconnect import menubar, paths
 
+from .conftest import posix_only
+
+pytestmark = posix_only
+
 
 @pytest.fixture
 def plugin(tmp_path, monkeypatch):

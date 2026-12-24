@@ -106,3 +106,23 @@ def test_fatal_error_raises_in_foreground(cfg, monkeypatch, harness):
 def test_once_returns_when_tunnel_closes(cfg, monkeypatch, harness):
     monkeypatch.setattr(tunnel, "start", lambda *a: FakeChild(2))
     assert make_supervisor(cfg, once=True).run() == 0
+
+
+def test_control_requests_reconnect_and_pause(cfg, monkeypatch, harness):
+    from fortivpn_autoconnect import system as sysmod
+
+    monkeypatch.setattr(tunnel, "start", lambda *a: (harness.append("connect"), FakeChild(100))[1])
+    supervisor = make_supervisor(cfg, service=True)
+    script = iter([None, "reconnect", None, "pause", None, "resume", None])
+
+    def take():
+        try:
+            return next(script)
+        except StopIteration:
+            raise Stop from None
+
+    monkeypatch.setattr(sysmod, "take_request", take)
+    with pytest.raises(Stop):
+        supervisor.run()
+    assert harness == ["connect", "stop", "connect", "stop", "connect", "stop"]
+    assert not supervisor.paused

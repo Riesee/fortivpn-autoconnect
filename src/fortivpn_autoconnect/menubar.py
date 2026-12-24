@@ -94,6 +94,7 @@ LABELS = {
     "retry": ("exclamationmark.shield", "Connection failed, will retry"),
     "error": ("exclamationmark.shield.fill", "Error, paused"),
     "idle": ("shield", "Idle (%s not running)" % project if project else "Idle"),
+    "paused": ("pause.circle", "Paused"),
     "stopped": ("shield.slash", "Stopped"),
     "off": ("shield.slash", "Service not running"),
 }

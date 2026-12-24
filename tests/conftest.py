@@ -1,4 +1,5 @@
 import sqlite3
+import sys
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,7 @@ def isolated_paths(tmp_path, monkeypatch):
         "CONFIG_FILE": ".config/fva/.env",
         "STATE_DIR": ".local/state/fva",
         "STATE_FILE": ".local/state/fva/state.json",
+        "CONTROL_FILE": ".local/state/fva/control.json",
         "LOCK_FILE": ".local/state/fva/lock",
         "MESSAGES_OK_MARKER": ".local/state/fva/messages_access_ok",
         "MENUBAR_DIR": ".local/share/fva/menubar",
@@ -60,3 +62,6 @@ def add_message(db: Path, text=None, body=None, from_me=0):
     )
     con.commit()
     con.close()
+
+
+posix_only = pytest.mark.skipif(sys.platform == "win32", reason="POSIX-specific behaviour")

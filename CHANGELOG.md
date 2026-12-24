@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-24
+
+### Added
+- **Windows support**: OpenConnect (`--protocol=fortinet`) backend, Windows Credential Manager, Task Scheduler
+  background task with highest privileges, system tray icon, toast notifications.
+- **Phone relay** (`OTP_SOURCE=relay`): any phone (iOS Shortcuts or an Android SMS forwarder) forwards the OTP SMS
+  to a secret ntfy topic over HTTPS. Works on macOS and Windows. New `relay setup` and `relay listen` commands.
+- Pause / resume / reconnect requests from the status icon, and a *paused* state.
+- `VPN_SERVERCERT`, `OPENCONNECT_PATH`, `OTP_SOURCE`, `RELAY_URL`, `RELAY_TOPIC`, `RELAY_TOKEN` settings.
+- CI now also runs on Windows.
+
+### Fixed
+- `.env` lines with an empty value followed by a comment (`KEY=   # note`) were parsed as the comment text.
+
+### Unchanged
+- macOS with an iPhone keeps reading codes from the Messages app by default; no configuration change is needed.
+
 ## [1.0.0] - 2026-12-24
 
 ### Added

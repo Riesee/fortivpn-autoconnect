@@ -1,29 +1,49 @@
-"""Well-known file locations. None of them contain spaces (SwiftBar and sudoers rely on that)."""
+"""Well-known file locations for each platform.
+
+On macOS none of the paths contain spaces (SwiftBar and sudoers rely on that).
+On Windows everything lives under %LOCALAPPDATA%, which is private to the user.
+"""
 
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 APP_NAME = "fortivpn-autoconnect"
-SERVICE_LABEL = "io.github.fortivpn-autoconnect"
+SERVICE_LABEL = "io.github.fortivpn-autoconnect"  # launchd label (macOS)
+TASK_NAME = APP_NAME  # Task Scheduler name (Windows)
+
+IS_WINDOWS = sys.platform == "win32"
+IS_MACOS = sys.platform == "darwin"
 
 HOME = Path.home()
-CONFIG_DIR = HOME / ".config" / APP_NAME
+
+if IS_WINDOWS:
+    _BASE = Path(os.environ.get("LOCALAPPDATA") or HOME / "AppData" / "Local") / APP_NAME
+    CONFIG_DIR = _BASE
+    STATE_DIR = _BASE / "state"
+    LOG_FILE = _BASE / "logs" / f"{APP_NAME}.log"
+    MENUBAR_DIR = _BASE / "tray"
+else:
+    CONFIG_DIR = HOME / ".config" / APP_NAME
+    STATE_DIR = HOME / ".local" / "state" / APP_NAME
+    LOG_FILE = HOME / "Library" / "Logs" / f"{APP_NAME}.log"
+    MENUBAR_DIR = HOME / ".local" / "share" / APP_NAME / "menubar"
+
 CONFIG_FILE = CONFIG_DIR / ".env"
-STATE_DIR = HOME / ".local" / "state" / APP_NAME
 STATE_FILE = STATE_DIR / "state.json"
+CONTROL_FILE = STATE_DIR / "control.json"
 LOCK_FILE = STATE_DIR / "lock"
 MESSAGES_OK_MARKER = STATE_DIR / "messages_access_ok"
-MENUBAR_DIR = HOME / ".local" / "share" / APP_NAME / "menubar"
-LOG_FILE = HOME / "Library" / "Logs" / f"{APP_NAME}.log"
 PLIST_FILE = HOME / "Library" / "LaunchAgents" / f"{SERVICE_LABEL}.plist"
 MESSAGES_DB = HOME / "Library" / "Messages" / "chat.db"
 SUDOERS_FILE = Path("/etc/sudoers.d") / APP_NAME
 
 
 def ensure_private_dir(path: Path) -> Path:
-    """Create a directory readable only by the current user."""
+    """Create a directory readable only by the current user (on Windows, %LOCALAPPDATA% is already private)."""
     path.mkdir(parents=True, exist_ok=True)
-    os.chmod(path, 0o700)
+    if not IS_WINDOWS:
+        os.chmod(path, 0o700)
     return path

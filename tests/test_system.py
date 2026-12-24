@@ -3,6 +3,8 @@ import stat
 
 from fortivpn_autoconnect import paths, system
 
+from .conftest import posix_only
+
 
 def test_notify_passes_text_as_arguments(monkeypatch):
     calls = []
@@ -15,6 +17,7 @@ def test_notify_passes_text_as_arguments(monkeypatch):
     assert evil in args  # only passed as an argv item
 
 
+@posix_only
 def test_state_file_is_private(isolated_paths):
     system.write_state("connected", ip="10.0.0.2")
     assert system.read_state()["state"] == "connected"

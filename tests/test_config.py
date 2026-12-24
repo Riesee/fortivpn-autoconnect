@@ -4,7 +4,7 @@ import pytest
 
 from fortivpn_autoconnect import config
 
-from .conftest import VALID_ENV
+from .conftest import VALID_ENV, posix_only
 
 
 def test_parse_env_handles_comments_quotes_and_export():
@@ -22,6 +22,12 @@ def test_parse_env_handles_comments_quotes_and_export():
         "OTP_MARKER": "ACME OTP",
         "VPN_PORT": "8443",
     }
+
+
+def test_parse_env_empty_value_with_comment():
+    values = config.parse_env("VPN_TRUSTED_CERT=           # explanation\nOTP_MARKER=A#B")
+    assert values["VPN_TRUSTED_CERT"] == ""
+    assert values["OTP_MARKER"] == "A#B"
 
 
 def test_parse_env_does_not_expand_or_execute():
@@ -85,6 +91,7 @@ def test_ipv4_host_is_accepted(tmp_path):
     assert cfg.vpn_host == "203.0.113.10"
 
 
+@posix_only
 def test_load_warns_about_world_readable_file(tmp_path, caplog):
     env = tmp_path / ".env"
     env.write_text("\n".join(f"{k}={v}" for k, v in VALID_ENV.items()))
@@ -98,3 +105,41 @@ def test_missing_config_file(tmp_path, monkeypatch):
     monkeypatch.delenv(config.ENV_VAR, raising=False)
     with pytest.raises(config.ConfigError):
         config.load()
+
+
+def test_relay_settings(tmp_path):
+    topic = "a" * 43
+    cfg = config.validate(dict(VALID_ENV, OTP_SOURCE="relay", RELAY_TOPIC=topic), tmp_path / ".env")
+    assert cfg.relay_topic_url == f"https://ntfy.sh/{topic}"
+    cfg = config.validate(
+        dict(VALID_ENV, OTP_SOURCE="relay", RELAY_TOPIC=topic, RELAY_URL="https://ntfy.example.com/"),
+        tmp_path / ".env",
+    )
+    assert cfg.relay_topic_url == f"https://ntfy.example.com/{topic}"
+
+
+@pytest.mark.parametrize(
+    "key,value",
+    [
+        ("OTP_SOURCE", "carrier-pigeon"),
+        ("RELAY_URL", "http://ntfy.sh"),
+        ("RELAY_URL", "https://user:pass@ntfy.sh"),
+        ("RELAY_URL", "https://ntfy.sh/?x=1"),
+        ("RELAY_URL", "file:///etc/passwd"),
+        ("RELAY_TOPIC", "short"),
+        ("RELAY_TOPIC", "a" * 40 + "/../x"),
+        ("RELAY_TOKEN", "bad token"),
+        ("VPN_SERVERCERT", "yes"),
+        ("OPENCONNECT_PATH", "openconnect.exe"),
+    ],
+)
+def test_rejects_unsafe_relay_and_windows_values(tmp_path, key, value):
+    values = dict(VALID_ENV, OTP_SOURCE="relay", RELAY_TOPIC="a" * 43)
+    values[key] = value
+    with pytest.raises(config.ConfigError):
+        config.validate(values, tmp_path / ".env")
+
+
+def test_relay_requires_topic(tmp_path):
+    with pytest.raises(config.ConfigError, match="RELAY_TOPIC is required"):
+        config.validate(dict(VALID_ENV, OTP_SOURCE="relay"), tmp_path / ".env")

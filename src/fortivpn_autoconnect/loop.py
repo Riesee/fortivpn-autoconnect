@@ -63,6 +63,7 @@ class Supervisor:
         self.connected_at = 0.0
         self.ip = ""
         self._last_wanted: bool | None = None
+        self.paused = False
 
     # -- helpers -------------------------------------------------------------
     def wanted(self) -> bool:
@@ -74,9 +75,30 @@ class Supervisor:
             self._last_wanted = wanted
         return wanted
 
+    def _handle_request(self) -> None:
+        action = system.take_request()
+        if action is None:
+            return
+        log.info("Control request: %s", action)
+        if action in ("reconnect", "pause") and self.child is not None:
+            tunnel.stop(self.child)
+            self.child = None
+        if action == "reconnect":
+            self.paused = False
+            self.failures = 0
+            self.fatal = False
+            self.next_try = 0.0
+        elif action == "pause":
+            self.paused = True
+        elif action == "resume":
+            self.paused = False
+            self.next_try = 0.0
+
     def _publish_state(self, wanted: bool) -> None:
         common = {"project": self.project, "last_error": self.last_error}
-        if self.child is not None and self.child.isalive():
+        if self.paused:
+            system.write_state("paused", **common)
+        elif self.child is not None and self.child.isalive():
             system.write_state("connected", since=self.connected_at, ip=self.ip, **common)
         elif wanted:
             system.write_state(
@@ -109,7 +131,7 @@ class Supervisor:
         self.last_error = ""
         self.connected_at = time.time()
         self.sleep(1)
-        self.ip = system.tunnel_ip()
+        self.ip = getattr(self.child, "ip", "") or system.tunnel_ip()
         log.info("VPN connected%s.", f" ({self.ip})" if self.ip else "")
         system.notify("VPN connected")
         return True
@@ -118,7 +140,8 @@ class Supervisor:
     def run(self) -> int:
         try:
             while True:
-                wanted = self.wanted()
+                self._handle_request()
+                wanted = self.wanted() and not self.paused
 
                 if self.child is not None and not self.child.isalive():
                     log.warning("Tunnel closed.")
