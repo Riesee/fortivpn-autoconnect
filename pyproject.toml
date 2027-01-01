@@ -33,7 +33,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=7", "ruff==0.16.9"]
+dev = ["pytest>=7", "ruff==0.17.8"]
 
 [project.scripts]
 fortivpn-autoconnect = "fortivpn_autoconnect.cli:main"
